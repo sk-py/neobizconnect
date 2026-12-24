@@ -1,4 +1,5 @@
 export type TargetVsAchievement = {
+  previous_year_quantity: number;
   year: string;
   month: string;
   achieved_quantity: number;
@@ -23,7 +24,7 @@ export type SalesMix = {
 
 export type DashboardPayload = {
   financial_year: string;
-  month: string;
+  months: string[];
 };
 
 export type DashboardResponse = {
@@ -31,6 +32,8 @@ export type DashboardResponse = {
   total_pi_oip_quantity: number;
   total_invoice_quantity: number;
   total_outstanding: number;
+  CurrentDueAmount: string;
+  CurrentDueDate: string;
   total_sales: number;
   target_sales: number;
   achieved_sales: number;

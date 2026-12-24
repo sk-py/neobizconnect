@@ -47,6 +47,7 @@ interface TargetSeriesItem {
     month: string;
     target_quantity: number;
     achieved_quantity: number;
+    previous_year_quantity?: number;
     name?: string;
     [key: string]: unknown;
 }
@@ -64,6 +65,7 @@ interface DashboardData {
     total_pi_oip_quantity?: number;
     total_invoice_quantity?: number;
     total_outstanding?: number;
+    CurrentDueAmount?: string;
     total_sales?: number;
     target_sales?: number;
     achieved_sales?: number;
@@ -390,17 +392,20 @@ const getInitialFilters = () => {
 
     return {
         financial_year: currentFY,
-        month: "",
+        months: [] as string[],
     };
 };
 
-const KPICard = ({ title, value, isCurrency = false }: { title: string; value: number; isCurrency?: boolean }) => (
+const KPICard = ({ title, value, isCurrency = false, dueAmount }: { title: string; value: number; isCurrency?: boolean; dueAmount?: string }) => (
     <View style={styles.kpiCard}>
         <Text style={styles.kpiTitle}>{title}</Text>
         <Text style={styles.kpiValue}>
             {isCurrency ? "₹" : ""}
             {formatNumber(value)}
         </Text>
+        {dueAmount != null && dueAmount.trim() !== "" && Number.isFinite(Number(dueAmount)) && (
+            <Text style={styles.kpiDetail}>Current due: ₹{formatNumber(Number(dueAmount))}</Text>
+        )}
     </View>
 );
 
@@ -660,28 +665,41 @@ const BarListTable = ({ title, data, labelKey, valueKey, secondaryKey, secondary
     );
 };
 
-const TargetChart = ({ title, data, animatedData, font }: { title: string; data: TargetSeriesItem[]; animatedData: TargetSeriesItem[]; font: any }) => (
+const targetSeries = [
+    { key: "achieved_quantity", label: "Achieved", color: "#F97316" },
+    { key: "target_quantity", label: "Target", color: "#3B82F6" },
+] as const;
+const dealerTargetSeries = [
+    { key: "previous_year_quantity", label: "Last year (same month)", color: "#8B5CF6" },
+    targetSeries[1],
+    targetSeries[0],
+] as const;
+
+const TargetChart = ({ title, data, animatedData, font, includePreviousYear }: { title: string; data: TargetSeriesItem[]; animatedData: TargetSeriesItem[]; font: any; includePreviousYear: boolean }) => {
+    const [barSpacing, setBarSpacing] = useState(0);
+    const series = includePreviousYear ? dealerTargetSeries : targetSeries;
+    return (
     <View style={styles.chartCard}>
-        <View style={styles.chartHeader}>
-            <Text style={styles.chartTitle}>{title}</Text>
-            <View style={styles.chartLegendRow}>
-                <View style={[styles.legendDot, { backgroundColor: "#F97316" }]} />
-                <Text style={styles.legendText}>SUM(qty)</Text>
-                <View style={[styles.legendDot, { backgroundColor: "#3B82F6", marginLeft: 12 }]} />
-                <Text style={styles.legendText}>SUM(target)</Text>
-            </View>
+        <Text style={styles.chartTitle}>{title}</Text>
+        <View style={[styles.chartLegendRow, { flexWrap: "wrap", gap: 10, marginVertical: 8 }]}>
+            {series.map(({ key, label, color }) => (
+                <View key={key} style={{ flexDirection: "row", alignItems: "center" }}>
+                    <View style={[styles.legendDot, { backgroundColor: color }]} />
+                    <Text style={styles.legendText}>{label}</Text>
+                </View>
+            ))}
         </View>
 
         {data.length === 0 || !font ? (
             <EmptyChartState icon="bar-chart-2" />
         ) : (
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                <View style={{ height: 300, width: Math.max(350, animatedData.length * 55) }}>
+                <View style={{ height: 300, width: Math.max(350, animatedData.length * (includePreviousYear ? 115 : 55)) }}>
                     <CartesianChart
                         data={animatedData}
                         xKey="month"
-                        yKeys={["achieved_quantity", "target_quantity"]}
-                        domainPadding={{ left: 30, right: 30, top: 40 }}
+                        yKeys={series.map(({ key }) => key)}
+                        domainPadding={{ left: includePreviousYear ? 55 : 30, right: includePreviousYear ? 55 : 30, top: 40 }}
                         axisOptions={{
                             font,
                             tickCount: animatedData.length > 0 ? animatedData.length : 1,
@@ -690,42 +708,30 @@ const TargetChart = ({ title, data, animatedData, font }: { title: string; data:
                             formatYLabel: (val) => `${val}`,
                         }}
                     >
-                        {({ points, chartBounds }) => {
-                            const barOffset = 10;
-
-                            return (
-                                <>
-                                    <BarGroup chartBounds={chartBounds} betweenGroupPadding={0.3} withinGroupPadding={0.1}>
-                                        <BarGroup.Bar points={points.achieved_quantity} color="#F97316" animate={{ type: "timing", duration: 600 }} />
-                                        <BarGroup.Bar points={points.target_quantity} color="#3B82F6" animate={{ type: "timing", duration: 600 }} />
-                                    </BarGroup>
-
-                                    {points.achieved_quantity.map((p, i) => {
-                                        if (typeof p.y !== "number" || typeof p.yValue !== "number") return null;
-                                        const valStr = p.yValue.toString();
-                                        const textWidth = font.measureText(valStr).width;
-                                        return (
-                                            <SkiaText key={`qty-${i}`} x={p.x - barOffset - textWidth / 2} y={p.y - 8} text={valStr} font={font} color={colors.textSecondary} />
-                                        );
-                                    })}
-
-                                    {points.target_quantity.map((p, i) => {
-                                        if (typeof p.y !== "number" || typeof p.yValue !== "number") return null;
-                                        const valStr = p.yValue.toString();
-                                        const textWidth = font.measureText(valStr).width;
-                                        return (
-                                            <SkiaText key={`tgt-${i}`} x={p.x + barOffset - textWidth / 2} y={p.y - 8} text={valStr} font={font} color={colors.textSecondary} />
-                                        );
-                                    })}
-                                </>
-                            );
-                        }}
+                        {({ points, chartBounds }) => (
+                            <>
+                                <BarGroup chartBounds={chartBounds} betweenGroupPadding={0.3} withinGroupPadding={0.1}
+                                    onBarSizeChange={({ barWidth, gapWidth }) => setBarSpacing(barWidth + gapWidth)}>
+                                    {series.map(({ key, color }) => (
+                                        <BarGroup.Bar key={key} points={points[key]} color={color} animate={{ type: "timing", duration: 600 }} />
+                                    ))}
+                                </BarGroup>
+                                {series.map(({ key }, index) => points[key].map((point, i) => {
+                                    if (typeof point.y !== "number" || typeof point.yValue !== "number") return null;
+                                    const label = String(point.yValue);
+                                    const offset = (index - (series.length - 1) / 2) * barSpacing;
+                                    return <SkiaText key={`${key}-${i}`} x={point.x + offset - font.measureText(label).width / 2}
+                                        y={point.y - 8} text={label} font={font} color={colors.textSecondary} />;
+                                }))}
+                            </>
+                        )}
                     </CartesianChart>
                 </View>
             </ScrollView>
         )}
     </View>
-);
+    );
+};
 
 const DealersDetailedTargetChart = ({ data, font }: { data: DealerTargetItem[], font: any }) => {
     const uniqueDealers = React.useMemo(() => {
@@ -1149,6 +1155,7 @@ export const DashboardScreen = () => {
     const [animatedCharts, setAnimatedCharts] = useState<Record<string, TargetSeriesItem[]>>({});
     const { user } = useAuth();
 
+    const isDealer = user?.authority === "Dealer";
     const groupCompanyName = user?.group_company_name || "Neo";
     const router = useRouter();
 
@@ -1159,9 +1166,9 @@ export const DashboardScreen = () => {
     const [tempFilters, setTempFilters] = useState(filters);
 
     const { data, isLoading, isRefetching, refetch } = useQuery<DashboardData>({
-        queryKey: ["dashboard", groupCompanyName, filters],
-        queryFn: () => fetchDashboardData(groupCompanyName, filters),
-        enabled: Boolean(groupCompanyName),
+        queryKey: ["dashboard", groupCompanyName, isDealer, filters],
+        queryFn: () => fetchDashboardData(groupCompanyName, filters, isDealer),
+        enabled: Boolean(user),
     });
 
     const chartSections = DASHBOARD_SECTIONS.filter((s): s is ChartSection => s.kind === "chart");
@@ -1179,7 +1186,7 @@ export const DashboardScreen = () => {
 
             setAnimatedCharts((prev) => ({
                 ...prev,
-                [cfg.id]: raw.map((d) => ({ ...d, achieved_quantity: 0, target_quantity: 0 })),
+                [cfg.id]: raw.map((d) => ({ ...d, previous_year_quantity: 0, achieved_quantity: 0, target_quantity: 0 })),
             }));
 
             const timer = setTimeout(() => {
@@ -1197,16 +1204,14 @@ export const DashboardScreen = () => {
     };
 
     const resetFilters = () => {
-        const emptyFilters = { financial_year: "", month: "" };
-        setTempFilters(emptyFilters);
-        setFilters(emptyFilters);
+        const defaultFilters = getInitialFilters();
+        setTempFilters(defaultFilters);
+        setFilters(defaultFilters);
         setFilterVisible(false);
     };
 
     const getSubtitle = () => {
-        if (!filters.month && !filters.financial_year) return "All Time";
-        if (filters.month && filters.financial_year) return `${filters.month} | ${filters.financial_year}`;
-        return filters.month || filters.financial_year;
+        return [filters.months.join(", "), filters.financial_year].filter(Boolean).join(" | ") || "All Time";
     };
 
     const showSkeleton = isLoading || !data || !font;
@@ -1222,7 +1227,7 @@ export const DashboardScreen = () => {
                 refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} colors={[colors.primary]} tintColor={colors.primary} />}
             >
                 <View style={styles.header}>
-                    <View>
+                    <View style={{ flex: 1 }}>
                         <Text style={styles.headerTitle}>Welcome, {user?.name}</Text>
                         <Text style={styles.headerSubtitle}>{user?.authority}</Text>
                         <Text style={styles.currentYear}>{getSubtitle()}</Text>
@@ -1250,7 +1255,8 @@ export const DashboardScreen = () => {
                         {kpiSections.length > 0 && (
                             <View style={styles.kpiGrid}>
                                 {kpiSections.map((cfg) => (
-                                    <KPICard key={cfg.id} title={cfg.title} value={cfg.getValue(data!) as number} isCurrency={cfg.isCurrency} />
+                                    <KPICard key={cfg.id} title={cfg.title} value={cfg.getValue(data!) as number} isCurrency={cfg.isCurrency}
+                                        dueAmount={cfg.id === "total_outstanding" ? data?.CurrentDueAmount : undefined} />
                                 ))}
                             </View>
                         )}
@@ -1263,6 +1269,7 @@ export const DashboardScreen = () => {
                                             key={cfg.id}
                                             title={cfg.title}
                                             data={cfg.getValue(data!) ?? []}
+                                            includePreviousYear={isDealer && cfg.id === "target_vs_achievement"}
                                             animatedData={animatedCharts[cfg.id] ?? []}
                                             font={font}
                                         />
@@ -1319,20 +1326,22 @@ export const DashboardScreen = () => {
                             ))}
                         </View>
 
-                        <Text style={styles.filterSectionTitle}>Month</Text>
+                        <Text style={styles.filterSectionTitle}>{isDealer ? "Months" : "Month"}</Text>
                         <View style={styles.chipContainer}>
                             {MONTHS.map((month) => (
                                 <TouchableOpacity
                                     key={month}
-                                    style={[styles.chip, tempFilters.month === month && styles.chipActive]}
+                                    style={[styles.chip, tempFilters.months.includes(month) && styles.chipActive]}
                                     onPress={() =>
                                         setTempFilters((prev) => ({
                                             ...prev,
-                                            month: prev.month === month ? "" : month,
+                                            months: prev.months.includes(month)
+                                                ? prev.months.filter((selected) => selected !== month)
+                                                : isDealer ? MONTHS.filter((m) => m === month || prev.months.includes(m)) : [month],
                                         }))
                                     }
                                 >
-                                    <Text style={[styles.chipText, tempFilters.month === month && styles.chipTextActive]}>{month}</Text>
+                                    <Text style={[styles.chipText, tempFilters.months.includes(month) && styles.chipTextActive]}>{month}</Text>
                                 </TouchableOpacity>
                             ))}
                         </View>
@@ -1365,6 +1374,7 @@ const styles = StyleSheet.create({
 
     kpiGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between" },
     kpiCard: { width: "48%", backgroundColor: colors.white, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, marginBottom: spacing.md },
+    kpiDetail: { marginTop: 4, fontSize: 11, color: colors.textSecondary },
     kpiTitle: { fontSize: 11, fontFamily: typography.medium, color: colors.textSecondary, marginBottom: 8 },
     kpiValue: { fontSize: 18, fontFamily: typography.bold, color: colors.text },
 

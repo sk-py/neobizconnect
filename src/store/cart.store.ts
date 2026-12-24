@@ -28,6 +28,7 @@ export const useCartStore = create<CartState>()(
       setSelectedBrand: (brand) => set({ selectedBrand: brand }),
       addToCart: (product) => {
         set((state) => {
+          if (!Number.isFinite(Number(product.inStockQty)) || product.inStockQty < 1) return state;
           const existingItem = state.items.find(
             (item) => item.id === product.id,
           );
@@ -35,7 +36,7 @@ export const useCartStore = create<CartState>()(
             return {
               items: state.items.map((item) =>
                 item.id === product.id
-                  ? { ...item, quantity: item.quantity + 1 }
+                  ? { ...item, inStockQty: product.inStockQty, quantity: Math.min(item.quantity + 1, Math.floor(product.inStockQty)) }
                   : item,
               ),
             };
@@ -52,6 +53,7 @@ export const useCartStore = create<CartState>()(
 
       updateQuantity: (productId, quantity) => {
         set((state) => {
+          if (!Number.isFinite(quantity)) return state;
           if (quantity <= 0) {
             return {
               items: state.items.filter((item) => item.id !== productId),
@@ -59,7 +61,9 @@ export const useCartStore = create<CartState>()(
           }
           return {
             items: state.items.map((item) =>
-              item.id === productId ? { ...item, quantity } : item,
+              item.id === productId
+                ? { ...item, quantity: Math.max(1, Math.min(Math.trunc(quantity), Math.floor(item.inStockQty))) }
+                : item,
             ),
           };
         });
@@ -80,6 +84,18 @@ export const useCartStore = create<CartState>()(
     }),
     {
       name: "cart-storage",
+      version: 1,
+      migrate: (persisted) => {
+        const cart = persisted as Pick<CartState, "items" | "selectedBrand">;
+        return {
+          ...cart,
+          items: cart.items.filter((item) => Number.isFinite(Number(item.inStockQty)) && item.inStockQty >= 1)
+            .map((item) => ({
+              ...item,
+              quantity: Math.max(1, Math.min(Math.floor(item.quantity) || 1, Math.floor(item.inStockQty))),
+            })),
+        };
+      },
       storage: createJSONStorage(() => AsyncStorage),
     },
   ),

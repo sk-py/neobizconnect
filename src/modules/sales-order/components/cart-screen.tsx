@@ -1,26 +1,65 @@
 import { colors, radius, spacing, txtSize, typography } from "@/constants/theme";
-import { useCartStore } from "@/store/cart.store";
+import { type CartItem, useCartStore } from "@/store/cart.store";
 import { LegendList } from "@legendapp/list/react-native";
 import { Feather } from "@react-native-vector-icons/feather";
+import { useState } from "react";
 import { useRouter } from "expo-router";
 import {
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+function QuantityStepper({ item }: { item: CartItem }) {
+  const updateQuantity = useCartStore((state) => state.updateQuantity);
+  const [empty, setEmpty] = useState(false);
+  const maximum = Math.floor(item.inStockQty);
+
+  function changeQuantity(quantity: number) {
+    setEmpty(false);
+    updateQuantity(item.id, Math.max(1, Math.min(maximum, quantity)));
+  }
+
+  return (
+    <View style={styles.stepperContainer}>
+      <TouchableOpacity style={styles.stepperButton} disabled={item.quantity <= 1}
+        accessibilityLabel="Decrease quantity" onPress={() => changeQuantity(item.quantity - 1)}>
+        <Feather name="minus" size={14} color={item.quantity <= 1 ? colors.muted : colors.text} />
+      </TouchableOpacity>
+      <TextInput
+        style={styles.stepperValue}
+        accessibilityLabel={`Quantity for ${item.itemName}`}
+        inputMode="numeric"
+        returnKeyType="done"
+        selectTextOnFocus
+        value={empty ? "" : String(item.quantity)}
+        onChangeText={(text) => {
+          if (text === "") setEmpty(true);
+          else if (/^\d+$/.test(text)) changeQuantity(Number(text));
+        }}
+        onBlur={() => setEmpty(false)}
+      />
+      <TouchableOpacity style={styles.stepperButton} disabled={item.quantity >= maximum}
+        accessibilityLabel="Increase quantity" onPress={() => changeQuantity(item.quantity + 1)}>
+        <Feather name="plus" size={14} color={item.quantity >= maximum ? colors.muted : colors.text} />
+      </TouchableOpacity>
+    </View>
+  );
+}
+
 export const CartScreen = () => {
   const router = useRouter();
-  const { items, updateQuantity, removeFromCart, getTotalUnits, getSubtotal } = useCartStore();
+  const { items, removeFromCart, getTotalUnits, getSubtotal } = useCartStore();
 
   const totalUnits = getTotalUnits();
   const subtotal = getSubtotal();
 
   const navigate = useRouter()
 
-  const renderCartItem = ({ item }: { item: any }) => (
+  const renderCartItem = ({ item }: { item: CartItem }) => (
     <View style={styles.cartItemRow}>
       <View style={styles.itemImageContainer}>
         <Feather name="disc" size={32} color={colors.textSecondary} />
@@ -39,21 +78,7 @@ export const CartScreen = () => {
       </View>
 
       <View style={styles.itemActions}>
-        <View style={styles.stepperContainer}>
-          <TouchableOpacity
-            style={styles.stepperButton}
-            onPress={() => updateQuantity(item.id, item.quantity - 1)}
-          >
-            <Feather name="minus" size={14} color={colors.text} />
-          </TouchableOpacity>
-          <Text style={styles.stepperValue}>{item.quantity}</Text>
-          <TouchableOpacity
-            style={styles.stepperButton}
-            onPress={() => updateQuantity(item.id, item.quantity + 1)}
-          >
-            <Feather name="plus" size={14} color={colors.text} />
-          </TouchableOpacity>
-        </View>
+        <QuantityStepper key={item.id} item={item} />
 
         <View style={styles.priceAndTrash}>
           <Text style={styles.totalItemPrice}>
@@ -103,6 +128,7 @@ export const CartScreen = () => {
               </View>
 
               <LegendList
+                keyboardShouldPersistTaps="handled"
                 data={items}
                 keyExtractor={(item: any) => item.id.toString()}
                 renderItem={renderCartItem}
@@ -316,7 +342,9 @@ const styles = StyleSheet.create({
     padding: 8,
   },
   stepperValue: {
-    paddingHorizontal: 12,
+    minWidth: 48,
+    textAlign: "center",
+    padding: 2,
     fontSize: txtSize.small,
     fontFamily: typography.bold,
     color: colors.text,
