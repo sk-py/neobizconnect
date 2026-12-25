@@ -1280,7 +1280,7 @@ export const DashboardScreen = () => {
                             ))}
                         </View>
 
-                        <Text style={styles.filterSectionTitle}>{isDealer ? "Months" : "Month"}</Text>
+                        <Text style={styles.filterSectionTitle}>Months</Text>
                         <View style={styles.chipContainer}>
                             {MONTHS.map((month) => (
                                 <TouchableOpacity
@@ -1291,7 +1291,7 @@ export const DashboardScreen = () => {
                                             ...prev,
                                             months: prev.months.includes(month)
                                                 ? prev.months.filter((selected) => selected !== month)
-                                                : isDealer ? MONTHS.filter((m) => m === month || prev.months.includes(m)) : [month],
+                                                : [...prev.months, month],
                                         }))
                                     }
                                 >
