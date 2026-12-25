@@ -38,6 +38,7 @@ export interface SalesManagerLeadCount {
 export interface DealersMonthlyTargetAndQuantityTable {
     name: string;
     month_date: string;
+    previous_year_quantity?: number;
     target_quantity: number;
     quantity: number;
 }
@@ -52,12 +53,8 @@ interface TargetSeriesItem {
     [key: string]: unknown;
 }
 
-interface DealerTargetItem {
+interface DealerTargetItem extends TargetSeriesItem {
     name: string;
-    year?: string;
-    month: string;
-    target_quantity: number;
-    achieved_quantity: number;
 }
 
 interface DashboardData {
@@ -252,6 +249,7 @@ const DASHBOARD_SECTIONS: SectionConfig[] = [
             return d.dealers_monthly_target_and_quantity_table.map(x => ({
                 name: x.name,
                 month: x.month_date,
+                previous_year_quantity: x.previous_year_quantity,
                 target_quantity: x.target_quantity,
                 achieved_quantity: x.quantity
             }));
@@ -675,7 +673,7 @@ const dealerTargetSeries = [
     targetSeries[0],
 ] as const;
 
-const TargetChart = ({ title, data, animatedData, font, includePreviousYear }: { title: string; data: TargetSeriesItem[]; animatedData: TargetSeriesItem[]; font: any; includePreviousYear: boolean }) => {
+const TargetChart = ({ title, data, animatedData = data, font, includePreviousYear, children }: { title: string; data: TargetSeriesItem[]; animatedData?: TargetSeriesItem[]; font: any; includePreviousYear: boolean; children?: React.ReactNode }) => {
     const [barSpacing, setBarSpacing] = useState(0);
     const series = includePreviousYear ? dealerTargetSeries : targetSeries;
     return (
@@ -690,6 +688,7 @@ const TargetChart = ({ title, data, animatedData, font, includePreviousYear }: {
             ))}
         </View>
 
+        {children}
         {data.length === 0 || !font ? (
             <EmptyChartState icon="bar-chart-2" />
         ) : (
@@ -763,66 +762,21 @@ const DealersDetailedTargetChart = ({ data, font }: { data: DealerTargetItem[], 
     const filteredDealers = uniqueDealers.filter(d => d.toLowerCase().includes(searchQuery.toLowerCase()));
 
     return (
-        <View style={styles.chartCard}>
-            <View style={styles.chartHeader}>
-                <Text style={styles.chartTitle}>Dealer Monthly Target vs Achieved</Text>
-                <View style={styles.chartLegendRow}>
-                    <View style={[styles.legendDot, { backgroundColor: "#F97316" }]} />
-                    <Text style={styles.legendText}>Achieved</Text>
-                    <View style={[styles.legendDot, { backgroundColor: "#3B82F6", marginLeft: 12 }]} />
-                    <Text style={styles.legendText}>Target</Text>
-                </View>
-            </View>
-
-            {/* Dropdown Trigger */}
-            {uniqueDealers.length > 0 && (
-                <TouchableOpacity
-                    style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, marginBottom: 16 }}
-                    onPress={() => setIsDropdownOpen(true)}
-                >
-                    <Text style={{ fontSize: 13, fontFamily: typography.medium, color: colors.text }} numberOfLines={1}>
-                        {selectedDealer || "Select Dealer"}
-                    </Text>
-                    <Feather name="chevron-down" size={16} color={colors.textSecondary} />
-                </TouchableOpacity>
-            )}
-
-            {chartData.length === 0 ? (
-                <EmptyChartState icon="bar-chart-2" />
-            ) : (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                    <View style={{ height: 300, width: Math.max(350, chartData.length * 80) }}>
-                        <CartesianChart
-                            data={chartData}
-                            xKey="month"
-                            yKeys={["achieved_quantity", "target_quantity"]}
-                            domainPadding={{ left: 30, right: 20, top: 40 }}
-                            axisOptions={{
-                                font,
-                                tickCount: chartData.length,
-                                lineColor: colors.border,
-                                labelColor: colors.textSecondary,
-                            }}
-                        >
-                            {({ points, chartBounds }) => (
-                                <>
-                                    <BarGroup chartBounds={chartBounds} betweenGroupPadding={0.3} withinGroupPadding={0.1}>
-                                        <BarGroup.Bar points={points.achieved_quantity} color="#F97316" animate={{ type: "timing", duration: 600 }} />
-                                        <BarGroup.Bar points={points.target_quantity} color="#3B82F6" animate={{ type: "timing", duration: 600 }} />
-                                    </BarGroup>
-
-                                    {points.achieved_quantity.map((p, i) => (
-                                        p.yValue > 0 && <SkiaText key={`ach-${i}`} x={p.x - 20} y={p.y - 8} text={p.yValue.toString()} font={font} color={colors.textSecondary} />
-                                    ))}
-                                    {points.target_quantity.map((p, i) => (
-                                        p.yValue > 0 && <SkiaText key={`tgt-${i}`} x={p.x + 4} y={p.y - 8} text={p.yValue.toString()} font={font} color={colors.textSecondary} />
-                                    ))}
-                                </>
-                            )}
-                        </CartesianChart>
-                    </View>
-                </ScrollView>
-            )}
+        <>
+            <TargetChart title="Dealer Monthly Target vs Achieved" data={chartData} font={font} includePreviousYear>
+                {/* Dropdown Trigger */}
+                {uniqueDealers.length > 0 && (
+                    <TouchableOpacity
+                        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, marginBottom: 16 }}
+                        onPress={() => setIsDropdownOpen(true)}
+                    >
+                        <Text style={{ fontSize: 13, fontFamily: typography.medium, color: colors.text }} numberOfLines={1}>
+                            {selectedDealer || "Select Dealer"}
+                        </Text>
+                        <Feather name="chevron-down" size={16} color={colors.textSecondary} />
+                    </TouchableOpacity>
+                )}
+            </TargetChart>
 
             {/* Searchable Dealer Modal */}
             <Modal visible={isDropdownOpen} animationType="slide" transparent={true} onRequestClose={() => setIsDropdownOpen(false)}>
@@ -875,7 +829,7 @@ const DealersDetailedTargetChart = ({ data, font }: { data: DealerTargetItem[], 
                     </View>
                 </View>
             </Modal>
-        </View>
+        </>
     );
 };
 
@@ -1269,7 +1223,7 @@ export const DashboardScreen = () => {
                                             key={cfg.id}
                                             title={cfg.title}
                                             data={cfg.getValue(data!) ?? []}
-                                            includePreviousYear={isDealer && cfg.id === "target_vs_achievement"}
+                                            includePreviousYear={cfg.id === "target_vs_achievement"}
                                             animatedData={animatedCharts[cfg.id] ?? []}
                                             font={font}
                                         />

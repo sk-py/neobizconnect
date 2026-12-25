@@ -7,8 +7,6 @@ export const fetchDashboardData = async (
   isDealer: boolean,
 ): Promise<DashboardResponse> => {
   const endpoint = `/${groupCompanyName}/Dashboard`;
-  const res = isDealer
-    ? await api.post(`${endpoint}/V2`, payload)
-    : await api.post(endpoint, { financial_year: payload.financial_year, month: payload.months[0] ?? "" });
+  const res = await api.post(`${endpoint}/V2`, payload);
   return res.data;
 };
